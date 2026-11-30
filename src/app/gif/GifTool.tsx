@@ -1,6 +1,7 @@
 // GIF / animated WebP / MP4 export from a video. The video element and the settings live in refs because
 // playback, seeking and encoding drive them outside React; `bump()` re-renders.
 import { useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type Ref } from 'react';
+import { openPreview, type Preview } from '../preview';
 import { saveBlob, saveFailText, saveFiles, shareMode } from '../save';
 import type { Status } from '../image/exporter';
 import { AddHint, DraftInput, Lbl, altOptions, Pick, Seg, SignRows, StatusText, ThemeRow, Toggles } from '../ui';
@@ -57,7 +58,7 @@ type G = ReturnType<typeof initState>;
 // one opened video; the shared settings live in G, these are its own
 type Item = { url: string; name: string; dur: number; sw: number; sh: number; srcFps: number; start: number; end: number; crop: Rect | null; hist: { u: (Rect | null)[]; r: (Rect | null)[] } };
 
-export interface GifToolApi { open(fs: File[]): void; select(i: number): void; close(i: number): void; export(): void; cancel(): void }
+export interface GifToolApi { open(fs: File[]): void; select(i: number): void; close(i: number): void; export(): void; cancel(): void; preview(): void }
 export type GifState = { open: boolean; ready: boolean; busy: boolean; names: string[]; cur: number };
 export const isVideo = (f: File) => /^video\//.test(f.type) || /\.(mp4|webm|mov|m4v)$/i.test(f.name);
 
@@ -528,19 +529,23 @@ export function GifTool({ active, ref, onPick, onState }: { active: boolean; ref
     return out;
   }
   const overText = (over: number) => tr('{n} 件は目標 {t} MB を超えています', { n: over, t: s.target });
-  async function doExport() {
+  // With `pv` the files go to the preview window instead of being saved.
+  async function doExport(pv?: Preview) {
     if (!s.v || s.busy || loading.current) return;
     // the settings, videos and signature are fixed for this export: the inspector, timeline, crop frame and
     // opening another video are locked until it ends (finally below), and the signature is copied here
-    job.current = { ac: new AbortController(), sign: getSign() };
-    s.busy = true; v.pause(); clearResult(); bump();
+    const j = job.current = { ac: new AbortController(), sign: getSign() };
+    pv?.signal.addEventListener('abort', () => j.ac.abort(), { once: true });
+    const say = (t: string) => { status(t); pv?.progress(t); };
+    s.busy = true; v.pause(); if (!pv) clearResult(); bump();
     const all = items.current.length > 1, back = cur.current;
     try {
       if (posterize()) await loadGif();
       await signReady(job.current.sign);
       const u = use(), sets = u === 'sns' || u === 'wp';
       if (!all && !sets) {
-        const [{ data, ok }] = await encodeCurrent(t => status(t));
+        const [{ data, ok }] = await encodeCurrent(say);
+        if (pv) { pv.add(outName(), data); status(''); pv.done(ok ? [] : [{ t: overText(1), c: 'warn' }]); return; }
         showResult(data);
         if (!ok) { status(tr('目標 {t} MB に届きません（最小 {s}）', { t: s.target, s: fmtMB(data.size) }), 'warn'); setKeep(true); }
         else await saveResult();
@@ -552,20 +557,21 @@ export function GifTool({ active, ref, onPick, onState }: { active: boolean; ref
       const list = all ? items.current.map((_, i) => i) : [back];
       for (const i of list) {
         if (i !== cur.current) await load(i, false);
-        for (const f of await encodeCurrent(t => status(all ? `${i + 1}/${list.length} ${t}` : t))) {
+        for (const f of await encodeCurrent(t => say(all ? `${i + 1}/${list.length} ${t}` : t))) {
           // the same file name from different folders gets _2, _3 …
           let name = f.name; for (let k = 2; used.has(name); k++) name = f.name.replace(/(\.[^.]+)$/, `_${k}$1`);
           used.add(name); files.push({ name, data: f.data }); if (!f.ok) over++;
         }
       }
+      if (pv) { for (const f of files) pv.add(f.name, f.data); status(''); pv.done(over ? [{ t: overText(over), c: 'warn' }] : []); return; }
       // SNS / 壁紙 sets: one zip, except on phones (share sheet / gallery). Single files are saved one by one.
       const r = sets && !shareMode() ? await saveBlob(`${all ? 'butcher' : baseName()}_${u}.zip`, await zipOf(files)) : await saveFiles(files);
       if (r !== 'ok') status(saveFailText(r));
       else if (over) setStatusState([{ t: tr('{n} ファイルを書き出し', { n: files.length }), c: 'ok' }, { t: ' · ' }, { t: overText(over), c: 'warn' }]);
       else status(tr('{n} ファイルを書き出し', { n: files.length }), 'ok');
     } catch (e: any) {
-      if (job.current?.ac.signal.aborted) status(tr('中止しました'));
-      else status(tr(String(e.message || e)), 'err');
+      if (j.ac.signal.aborted) { status(tr('中止しました')); pv?.done([{ t: tr('中止しました') }]); }
+      else { status(tr(String(e.message || e)), 'err'); pv?.done([{ t: tr(String(e.message || e)), c: 'err' }]); }
     }
     finally {
       s.busy = false; s.signLock = undefined; job.current = null;
@@ -669,7 +675,7 @@ export function GifTool({ active, ref, onPick, onState }: { active: boolean; ref
     if (was && items.current.length) showItem(Math.min(i, items.current.length - 1), null);
     else bump();
   }
-  useImperativeHandle(ref, () => ({ open, select, close, export: doExport, cancel }));
+  useImperativeHandle(ref, () => ({ open, select, close, export: () => doExport(), cancel, preview: () => { if (s.v && !s.busy && !loading.current) doExport(openPreview()); } }));
   const ready = s.v && !s.busy && !loading.current, stSeen = useRef('');
   useEffect(() => {
     const names = items.current.map(x => x.name), k = JSON.stringify([s.v, ready, s.busy, names, cur.current]);

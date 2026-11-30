@@ -5,6 +5,7 @@ import { type Doc, type Node, type Slice, type Snap, SRC_RE, TooLarge, hiddenKey
 import { type Rect, detectSlices } from './panels';
 import { type Settings, type Status, exportAll, saveCurrent } from './exporter';
 import { saveBlob } from '../save';
+import { openPreview } from '../preview';
 import { isPdf, pdfToImages } from '../pdf';
 import { tr } from '../i18n';
 import { fmtMem } from '../memory';
@@ -150,6 +151,13 @@ export function useImageTool() {
     finally { job.current = null; setBusy(false); }
   }
   const cancel = () => job.current?.abort();
+  // the same files 一括書き出し would write, shown in the preview window
+  async function previewExport() {
+    if (!doc) return;
+    const pv = openPreview();
+    try { pv.done(await exportAll(o, o.allFiles ? docs.slice() : [doc], st => pv.progress(st.map(p => p.t).join('')), () => {}, pv.signal, pv)); }
+    catch (e: any) { pv.done([{ t: tr('エラー: {e}', { e: tr(String(e?.message || e)) }), c: 'err' }]); }
+  }
   async function saveOne() {
     if (!doc) return;
     setStatus(await saveCurrent(o, doc, sel, pane === 'slice' ? curSlice(doc) : null));
@@ -201,7 +209,7 @@ export function useImageTool() {
 
   return {
     ver, bump, docs, cur, doc, sel, setSel, pane, setPane, o, set, status, setStatus, busy, outDir, preview, summary,
-    openFiles, addDoc, big, openBig: () => { if (big) openFiles([big], true); }, selectDoc, closeDoc, doExport, cancel, saveOne, sliceChanged, deleteSlice, clearSlices, autoSlice, saveSlices, loadSlices,
+    openFiles, addDoc, big, openBig: () => { if (big) openFiles([big], true); }, selectDoc, closeDoc, doExport, cancel, previewExport, saveOne, sliceChanged, deleteSlice, clearSlices, autoSlice, saveSlices, loadSlices,
     begin, end, edit, undo: () => step(true), redo: () => step(false),
     accepts: (f: File) => SRC_RE.test(f.name) || isPdf(f),
   };

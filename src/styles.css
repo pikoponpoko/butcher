@@ -519,3 +519,43 @@ select option { background-color: var(--field); color: var(--fg); }
 .thumb.pic { background-image: var(--pic), conic-gradient(var(--chk-b) 25%, transparent 0 50%, var(--chk-b) 0 75%, transparent 0); background-size: contain, 6px 6px; background-repeat: no-repeat, repeat; background-position: center, 0 0; }
 /* tablets / phones: the two settings share one full-width row */
 @media (max-width: 1100px) { .sheet .insp > .lock > .sec { grid-column: 1 / -1; border-right: 0; } }
+
+/* export preview (its own window, or over the page when popups are blocked) */
+body.pv, .pv-over { display: flex; flex-direction: column; overflow: auto; }
+body.pv { min-height: 100svh; }
+.pv-over { position: fixed; inset: 0; z-index: 100; background: var(--bg); }
+.pv-bar { position: sticky; top: 0; z-index: 1; flex: none; height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; background: var(--panel); border-bottom: 1px solid var(--line);
+  padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); }
+.pv-sum { margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; padding: 12px; align-content: start; }
+.pv-card { margin: 0; min-width: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; overflow: hidden; cursor: zoom-in; }
+.pv-card:hover { border-color: var(--muted); }
+.pv-img { aspect-ratio: 1; display: grid; place-items: center; padding: 8px; min-height: 0; }
+.pv-img > *, .pv-big > * { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; display: block; background-color: var(--chk-a);
+  background-image: conic-gradient(var(--chk-b) 25%, transparent 0 50%, var(--chk-b) 0 75%, transparent 0); background-size: 12px 12px; }
+.pv-card figcaption { display: grid; padding: 6px 8px 7px; border-top: 1px solid var(--line); }
+.pv-nm, .pv-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-sub { color: var(--muted); font-size: 11px; line-height: 14px; }
+.pv-big { flex: 1 0 auto; display: grid; place-items: center; padding: 16px; cursor: zoom-out; }
+.pv-big > * { max-height: calc(100svh - 76px); }
+@media (max-width: 640px) {
+  .pv-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding: 8px; }
+  .pv-big { padding: 8px; } .pv-big > * { max-height: calc(100svh - 60px); }
+}
+@media (max-width: 640px) {
+  /* preview sits beside export in the bottom bar */
+  #export, #gExport, #cExport, #sExport { right: 112px; }
+  .bar .btn.pvb { position: fixed; z-index: 31; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 92px; height: 35px; justify-content: center; }
+  .app.typing .bar .btn.pvb { visibility: hidden; }
+}
+/* 出力 at actual size: scrolls when larger than the view */
+.stage.actual { overflow: auto; place-items: safe center; touch-action: pan-x pan-y; }
+.stage.actual img.out { flex: none; }
+.link.ic[aria-pressed="true"] { color: var(--accent); }
+@media (max-width: 640px) {
+  .status:has(> #pvActual:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto auto auto auto; }
+  .status > #pvActual { grid-column: 4; grid-row: 2; }
+  .status > #pvActual:not([hidden]) + #saveOne { grid-column: 5; }
+}
+.stage.actual { cursor: grab; } .stage.actual:active { cursor: grabbing; }
+.stage#stage.actual { overflow: auto; }

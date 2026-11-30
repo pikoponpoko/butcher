@@ -4,6 +4,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import { type ConvSettings, CONV_INIT, CONV_RE, NoEncoder, convertFile, extFor, outSize, ruleName, stemOf } from './convert';
 import { type Status, writeTo } from '../image/exporter';
 import { makeNamer, safe } from '../image/model';
+import { openPreview, type Preview } from '../preview';
 import { saveBlob, saveFailText, saveFiles, shareMode } from '../save';
 import { getSign, signReady, useSign } from '../sign';
 import { loadZip } from '../lazy';
@@ -13,7 +14,7 @@ import { tr, trAlt } from '../i18n';
 import { AddHint, Lbl, NameRows, altOptions, Seg, SignRows, StatusText, ThemeRow, Toggles } from '../ui';
 
 export interface ConvState { open: boolean; busy: boolean; n: number }
-export interface ConvToolApi { open(fs: File[]): void; export(): void; cancel(): void }
+export interface ConvToolApi { open(fs: File[]): void; export(): void; cancel(): void; preview(): void }
 interface Item { id: number; file: File; name: string; thumb?: string; W?: number; H?: number; bad?: boolean }
 
 const KEY = 'conv:settings';
@@ -152,7 +153,13 @@ export function ConvTool({ ref, onPick, onState }: { ref: Ref<ConvToolApi>; onPi
     try { setStatus(await exportList(o, list, all ? 0 : items.indexOf(list[0]), all ? o.out : 'each', setStatus, () => { setOutDir(false); set('out', 'zip'); }, c.signal)); }
     finally { setBusy(false); ac.current = null; }
   }
-  useImperativeHandle(ref, () => ({ open, export: () => run(items.filter(x => !x.bad), true), cancel: () => ac.current?.abort() }));
+  // the files 一括書き出し would write, shown in the preview window
+  async function preview() {
+    const list = items.filter(x => !x.bad); if (!list.length) return;
+    const pv = openPreview();
+    pv.done(await exportList(o, list, 0, o.out, st => pv.progress(st.map(p => p.t).join('')), () => {}, pv.signal, pv));
+  }
+  useImperativeHandle(ref, () => ({ open, export: () => run(items.filter(x => !x.bad), true), cancel: () => ac.current?.abort(), preview }));
 
   const ok = items.filter(x => !x.bad).length;
   const sizeLine = it ? showOut ? pv ? `${pv.w}×${pv.h}` : '' : it.W ? `${it.W}×${it.H}` : '' : '';
@@ -245,7 +252,8 @@ export function ConvTool({ ref, onPick, onState }: { ref: Ref<ConvToolApi>; onPi
 
 declare global { function showDirectoryPicker(o?: { id?: string; mode?: string }): Promise<FileSystemDirectoryHandle> }
 // Convert and save `list` (numbered from `first`): one ZIP, files one by one (phones: the share sheet), or a folder.
-async function exportList(o: ConvSettings, list: Item[], first: number, out: ConvSettings['out'], progress: (s: Status) => void, noDir: () => void, signal: AbortSignal): Promise<Status> {
+async function exportList(o: ConvSettings, list: Item[], first: number, out: ConvSettings['out'], progress: (s: Status) => void, noDir: () => void, signal: AbortSignal, pv?: Preview): Promise<Status> {
+  if (pv) out = 'each';
   const sign = getSign();
   let dir: FileSystemDirectoryHandle | null = null;
   if (out === 'dir') {
@@ -253,7 +261,7 @@ async function exportList(o: ConvSettings, list: Item[], first: number, out: Con
     catch (e: any) { if (e.name === 'AbortError') return [{ t: tr('保存を取り消しました') }]; noDir(); return [{ t: tr('この環境ではフォルダに保存できません'), c: 'err' }]; }
   }
   await signReady(sign);
-  const names = makeNamer(true), zip = out === 'zip' ? new (await loadZip())() : null, share = out === 'each' && shareMode(), files: { name: string; data: Blob }[] = [];
+  const names = makeNamer(true), zip = out === 'zip' ? new (await loadZip())() : null, share = out === 'each' && !pv && shareMode(), files: { name: string; data: Blob }[] = [];
   let written = 0, failed = 0;
   try {
     for (let i = 0; i < list.length; i++) {
@@ -265,7 +273,8 @@ async function exportList(o: ConvSettings, list: Item[], first: number, out: Con
       try { blob = (await convertFile(o, x.file, x.name, sign)).blob; }
       catch (e) { if (e instanceof NoEncoder) return [{ t: tr('このブラウザは{f}書き出しに対応していません', { f: 'WebP' }), c: 'err' }]; failed++; continue; }
       const ext = '.' + extFor(o.fmt, x.name), name = names.take(safe(ruleName(o, stemOf(x.name), first + i)), [ext]) + ext;
-      if (dir) await writeTo(dir, name, blob);
+      if (pv) pv.add(name, blob);
+      else if (dir) await writeTo(dir, name, blob);
       else if (zip) zip.file(name, blob);
       else if (share) files.push({ name, data: blob });
       else { const r = await saveBlob(name, blob); if (r !== 'ok') return [{ t: saveFailText(r) }]; }
