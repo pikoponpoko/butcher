@@ -548,3 +548,14 @@ body.pv { min-height: 100svh; }
   .bar .btn.pvb { position: fixed; z-index: 31; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 92px; height: 35px; justify-content: center; }
   .app.typing .bar .btn.pvb { visibility: hidden; }
 }
+/* 出力 at actual size: scrolls when larger than the view */
+.stage.actual { overflow: auto; place-items: safe center; touch-action: pan-x pan-y; }
+.stage.actual img.out { flex: none; }
+.link.ic[aria-pressed="true"] { color: var(--accent); }
+@media (max-width: 640px) {
+  .status:has(> #pvActual:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto auto auto auto; }
+  .status > #pvActual { grid-column: 4; grid-row: 2; }
+  .status > #pvActual:not([hidden]) + #saveOne { grid-column: 5; }
+}
+.stage.actual { cursor: grab; } .stage.actual:active { cursor: grabbing; }
+.stage#stage.actual { overflow: auto; }

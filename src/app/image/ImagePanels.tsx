@@ -11,6 +11,7 @@ import { tr, trAlt } from '../i18n';
 import { contrastColor, drawSign, signActive, signLayout, signReady, useSign } from '../sign';
 
 const ICON = {
+  actual: <svg width="16" height="12" viewBox="0 0 16 12"><path d="M3 3.2 4.6 2v8M11 3.2 12.6 2v8" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" /><path d="M8 4.2h.01M8 7.8h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>,
   chev: <svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>,
   eye: <svg width="14" height="10" viewBox="0 0 14 10"><path d="M1 5c1.6-2.7 3.6-4 6-4s4.4 1.3 6 4c-1.6 2.7-3.6 4-6 4S2.6 7.7 1 5Z" fill="none" stroke="currentColor" strokeWidth="1.2" /><circle cx="7" cy="5" r="1.8" fill="currentColor" /></svg>,
   eyeOff: <svg width="14" height="10" viewBox="0 0 14 10"><path d="M1 5c1.6-2.7 3.6-4 6-4s4.4 1.3 6 4c-1.6 2.7-3.6 4-6 4S2.6 7.7 1 5Z" fill="none" stroke="currentColor" strokeWidth="1.2" /><path d="M2 9 12 1" stroke="currentColor" strokeWidth="1.2" /></svg>,
@@ -176,6 +177,13 @@ export function Stage({ t, round, onPick, active }: { t: ImageTool; round: boole
   const pan = useRef<{ id: number; x: number; y: number; v0: View } | null>(null);
   // 出力: the file 選択中を保存 would write, shown instead of the editable preview
   const [outView, setOutView] = useState(false), [out, setOut] = useState<{ url: string; w: number; h: number } | null>(null);
+  // 出力 at 1 image px = 1 CSS px (scrolls when larger than the view), or fitted to the view
+  const [actual, setActual] = useState(true);
+  // a larger output opens scrolled to its center
+  useLayoutEffect(() => {
+    const el = stageRef.current; if (!el || !actual || !out) return;
+    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
+  }, [actual, out?.w, out?.h, avail.w, avail.h]);
   const showOut = outView && !!d;
 
   useLayoutEffect(() => {
@@ -314,7 +322,13 @@ export function Stage({ t, round, onPick, active }: { t: ImageTool; round: boole
       drag.current = { id, type: 'new', s: { id: newSliceId(), name: nextSliceName(d), x, y, w: 0, h: 0, on: true }, o: { x, y }, p };
     }
   }
+  // 出力 at actual size: a mouse drag scrolls the view (touch scrolls natively)
+  const outPan = useRef<{ id: number; x: number; y: number; l: number; t: number } | null>(null);
   function down(e: RPointerEvent<HTMLDivElement>) {
+    if (showOut && actual && e.pointerType === 'mouse' && e.button === 0) {
+      const el = e.currentTarget; outPan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop };
+      el.setPointerCapture(e.pointerId); e.preventDefault(); return;
+    }
     const touch = e.pointerType === 'touch';
     if (touch) {
       if (!touches.size) gest.current = { max: 0, t0: performance.now(), moved: false, cancel: false };
@@ -331,6 +345,8 @@ export function Stage({ t, round, onPick, active }: { t: ImageTool; round: boole
     e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault();
   }
   function move(e: RPointerEvent) {
+    const op = outPan.current;
+    if (op && op.id === e.pointerId) { const el = stageRef.current!; el.scrollLeft = op.l - (e.clientX - op.x); el.scrollTop = op.t - (e.clientY - op.y); return; }
     const t0 = touches.get(e.pointerId);
     if (t0 && Math.hypot(e.clientX - t0.x, e.clientY - t0.y) > 8) {
       gest.current.moved = true;
@@ -399,6 +415,7 @@ export function Stage({ t, round, onPick, active }: { t: ImageTool; round: boole
     t.sliceChanged();
   }
   function up(e: RPointerEvent) {
+    if (outPan.current?.id === e.pointerId) { outPan.current = null; return; }
     if (pan.current?.id === e.pointerId) pan.current = null;
     if (touches.has(e.pointerId) && pinch.current) { pinch.current = null; settle(); }
     at.delete(e.pointerId);
@@ -443,7 +460,7 @@ export function Stage({ t, round, onPick, active }: { t: ImageTool; round: boole
   const clip = !!d && /\.clip$/i.test(d.name);
   return (
     <main className="center">
-      <div className={'stage' + (slicing ? ' slicing' : '') + (zoom ? ' zoomed' : '') + (d ? '' : ' pick')} id="stage" ref={stageRef} onClick={d ? undefined : onPick}
+      <div className={'stage' + (showOut && actual ? ' actual' : '') + (slicing ? ' slicing' : '') + (zoom ? ' zoomed' : '') + (d ? '' : ' pick')} id="stage" ref={stageRef} onClick={d ? undefined : onPick}
         role={d ? undefined : 'button'} tabIndex={d ? undefined : 0} aria-label={d ? undefined : tr('開く')} onKeyDown={d ? undefined : e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(); } }} style={pv ? { '--ar': `${x1 - x0} / ${y1 - y0}`, '--sw': x1 - x0, '--sh': y1 - y0 } as CSSProperties : undefined} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         <div className="cv" style={cvStyle} hidden={showOut}>
           <canvas id="pv" ref={pvRef} width="1" height="1" hidden={!pv} style={fit ? { width: dw + 'px', height: dh + 'px' } : undefined} />
@@ -462,7 +479,7 @@ export function Stage({ t, round, onPick, active }: { t: ImageTool; round: boole
           <canvas className="sg" ref={sgRef} width="1" height="1" hidden={!signActive(sign) || !fit}
             style={fit ? { left: x0 * k + 'px', top: y0 * k + 'px', width: (x1 - x0) * k + 'px', height: (y1 - y0) * k + 'px' } : undefined} />
         </div>
-        {showOut && out && (q => <img className="out" id="pvOut" alt="" src={out.url} style={{ width: Math.max(1, Math.floor(out.w * q)) + 'px', height: Math.max(1, Math.floor(out.h * q)) + 'px' }} />)(Math.min(avail.w / out.w, avail.h / out.h, 8))}
+        {showOut && out && (q => <img className="out" id="pvOut" alt="" src={out.url} style={{ width: Math.max(1, Math.floor(out.w * q)) + 'px', height: Math.max(1, Math.floor(out.h * q)) + 'px' }} />)(actual ? 1 : Math.min(avail.w / out.w, avail.h / out.h, 8))}
         <div className="warnbox" id="pvInfo" hidden={(!ws.length && !clip) || showOut}>
           {clip && <div>{tr('CLIP STUDIO形式は非公式対応です。検証済みは通常レイヤー・表示・不透明度・フォルダのみ')}</div>}
           {ws.map((w, i) => <div key={i}>{`${w.path}${tr('：')}${tr(WARN_JA[w.type] || w.type)}${w.detail ? tr('（{d}）', { d: w.detail }) : ''}`}</div>)}
@@ -475,6 +492,7 @@ export function Stage({ t, round, onPick, active }: { t: ImageTool; round: boole
         <span id="pvSize" className="num" style={{ marginLeft: 'auto' }}>{showOut ? (out ? `${out.w}×${out.h}` : '') : sc ? `${sc.w}×${sc.h}  x${sc.x + sc.w / 2} y${sc.y + sc.h / 2}` : pv ? (bb ? `${bb.w}×${bb.h}  x${bb.x} y${bb.y}` : tr('空')) : ''}</span>
         <span id="pvState">{pv && ws.length > 0 && <span className="warn">{tr('警告 {n}', { n: ws.length })}</span>}</span>
         <Seg id="pvView" hidden={!d} value={showOut ? 'out' : 'src'} options={[['src', tr('元')], ['out', tr('出力')]]} onChange={v => setOutView(v === 'out')} />
+        <button className="link ic" id="pvActual" hidden={!showOut} aria-pressed={actual} aria-label={tr('等倍')} title={tr('等倍')} onClick={() => setActual(a => !a)}>{ICON.actual}</button>
         <button className="link ic" id="saveOne" hidden={!d} disabled={t.busy} aria-label={tr('選択中を保存')} title={tr('選択中を保存')} onClick={t.saveOne}>{ICON.save}</button>
       </div>
     </main>
