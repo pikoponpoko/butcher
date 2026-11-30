@@ -1,4 +1,5 @@
 // Image export: encode composites (trim / slice crop / resize) and write them to a ZIP, single files or a folder.
+import type { Preview } from '../preview';
 import * as PsdCore from '../../core/psdcore';
 import { saveBlob, saveFailText, saveFiles, shareMode } from '../save';
 import { tr } from '../i18n';
@@ -185,13 +186,13 @@ export async function saveCurrent(o: Settings, d: Doc, n: Node | null, s: Slice 
 declare global { function showDirectoryPicker(o?: { id?: string; mode?: string }): Promise<FileSystemDirectoryHandle> }
 // Returns the final status; `progress` reports per-file progress, `noDir` is called when folder output isn't available.
 // The job is fixed when it starts: settings `o`, the documents, their export targets (slices copied, names resolved)
-// and the signature. `signal` cancels between files.
-export async function exportAll(o: Settings, docs: Doc[], progress: (s: Status) => void, noDir: () => void, signal?: AbortSignal): Promise<Status> {
+// and the signature. `signal` cancels between files. With `pv` the files go to the preview window instead of being saved.
+export async function exportAll(o: Settings, docs: Doc[], progress: (s: Status) => void, noDir: () => void, signal?: AbortSignal, pv?: Preview): Promise<Status> {
   const zip = new (await loadZip())(), report: string[] = [], vs = variantsOf(o), sign = getSign();
   const jobs = docs.map(d => ({ d, name: d.name, ts: targetsOf(d, o.mode, o.hidden).map(t => ({ ...t, s: t.s && { ...t.s }, label: t.s ? t.s.name : nameOf(t.n!) })) }));
   if (!vs.length) return [{ t: tr('サイズを選んでください'), c: 'err' }];
   let dir: FileSystemDirectoryHandle | null = null;
-  if (o.out === 'dir') {
+  if (o.out === 'dir' && !pv) {
     try { dir = await showDirectoryPicker({ id: 'butcher-out', mode: 'readwrite' }); }
     catch (e: any) { if (e.name === 'AbortError') return [{ t: tr('保存を取り消しました') }]; noDir(); return [{ t: tr('この環境ではフォルダに保存できません'), c: 'err' }]; }
   }
@@ -227,7 +228,8 @@ export async function exportAll(o: Settings, docs: Doc[], progress: (s: Status) 
         const name1 = files.length ? names.take(name0, files.map(f => f.tail)) : name0;
         for (const f of files) {
           const path = name1 + f.tail;
-          if (dir) await writeTo(dir, path, f.blob);
+          if (pv) pv.add(path, f.blob);
+          else if (dir) await writeTo(dir, path, f.blob);
           else if (share) shared.push({ name: path.replace(/\//g, '_'), data: f.blob });
           else if (o.out === 'each') { const res = await saveBlob(path.replace(/\//g, '_'), f.blob); if (res !== 'ok') return [{ t: saveFailText(res) }]; }
           else zip.file(path, f.blob);
@@ -237,6 +239,7 @@ export async function exportAll(o: Settings, docs: Doc[], progress: (s: Status) 
     }
     const done: Status = [{ t: tr('{n} ファイルを書き出し', { n: written }), c: 'ok' }, ...(skipped ? [{ t: ' · ' }, { t: tr('{n} 件を省略', { n: skipped }), c: 'warn' as const }] : [])];
     const none: Status = [{ t: tr('書き出せる画像がありません'), c: 'err' }];
+    if (pv) return written ? done : none;
     if (dir && report.length) await writeTo(dir, 'warnings.txt', new Blob([report.join('\n\n') + '\n']));
     if (share && shared.length) { const res = await saveFiles(shared); if (res !== 'ok') return [{ t: saveFailText(res) }]; }
     if (o.out !== 'zip') return written ? done : none;

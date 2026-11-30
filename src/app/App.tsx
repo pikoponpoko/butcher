@@ -22,6 +22,7 @@ const TOOL_ICON = {
 import { CONV_ACCEPT, IMG_ACCEPT, LINE_ACCEPT, SHEET_ACCEPT, VIDEO_ACCEPT, pickFiles, takeShared } from './pick';
 
 type Tool = 'img' | 'gif' | 'line' | 'conv' | 'sheet';
+const EYE = ic('M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8ZM8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z');
 const TAB_X = <svg width="8" height="8" viewBox="0 0 8 8"><path d="M1 1l6 6M7 1 1 7" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg>;
 
 declare global { interface Window { butcherDesktop?: { version: string; checkUpdate(): Promise<'latest' | 'opened'> } } }
@@ -127,10 +128,10 @@ export function App() {
   const pickImages = () => pickFiles('butcher-image', IMG_ACCEPT, true, fileRef.current, openImages);
   const [gifSt, setGifSt] = useState<GifState>({ open: false, ready: false, busy: false, names: [], cur: 0 });
   live.current.gifBusy = gifSt.busy;
-  // ask before leaving (reload, back, closing the tab) while files are open
+  // desktop app: ask before closing the window while files are open (the browser version closes without asking)
   const working = t.docs.length > 0 || gifSt.open || lineSt.open || convSt.open || sheetSt.open;
   useEffect(() => {
-    if (!working) return;
+    if (!working || !window.butcherDesktop) return;
     const ask = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
     addEventListener('beforeunload', ask); return () => removeEventListener('beforeunload', ask);
   }, [working]);
@@ -165,6 +166,11 @@ export function App() {
           <button className="btn conv-only" id="cAdd" disabled={convSt.busy} onClick={pickConv}><Swap labels={['開く', '追加']} at={convSt.open ? 1 : 0} /></button>
           <button className="btn gif-only" id="gAdd" disabled={gifSt.busy} onClick={pickVideo}><Swap labels={['開く', '追加']} at={gifSt.open ? 1 : 0} /></button>
           <button className="btn sheet-only" id="sAdd" disabled={sheetSt.busy} onClick={pickSheet}><Swap labels={['開く', '追加']} at={sheetSt.open ? 1 : 0} /></button>
+          {/* the files the export would write, in a separate window */}
+          <button className="btn pvb img-only" id="preview" title={tr('プレビュー')} aria-label={tr('プレビュー')} disabled={t.busy || !t.doc || !t.summary.n} onClick={t.previewExport}>{EYE}</button>
+          <button className="btn pvb gif-only" id="gPreview" title={tr('プレビュー')} aria-label={tr('プレビュー')} disabled={!gifSt.ready || gifSt.busy} onClick={() => gif.current?.preview()}>{EYE}</button>
+          <button className="btn pvb conv-only" id="cPreview" title={tr('プレビュー')} aria-label={tr('プレビュー')} disabled={!convSt.n || convSt.busy} onClick={() => conv.current?.preview()}>{EYE}</button>
+          <button className="btn pvb sheet-only" id="sPreview" title={tr('プレビュー')} aria-label={tr('プレビュー')} disabled={!sheetSt.n || sheetSt.busy || sheetSt.loading} onClick={() => sheet.current?.preview()}>{EYE}</button>
           {/* while an export runs the same button cancels it */}
           <button className="btn primary img-only" id="export" disabled={!t.busy && (!t.doc || !t.summary.n)} onClick={t.busy ? t.cancel : t.doExport}><Swap labels={['一括書き出し', '中止']} at={t.busy ? 1 : 0} /></button>
           <button className="btn primary gif-only" id="gExport" disabled={!gifSt.ready && !gifSt.busy} onClick={() => gifSt.busy ? gif.current?.cancel() : gif.current?.export()}><Swap labels={['書き出し', '一括書き出し', '中止']} at={gifSt.busy ? 2 : gifSt.names.length > 1 ? 1 : 0} /></button>

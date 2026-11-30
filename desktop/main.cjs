@@ -22,7 +22,12 @@ function createWindow() {
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#111316' : '#E6E9ED',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  // about:blank = the export preview window, which the page fills itself
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 800, autoHideMenuBar: true, backgroundColor: nativeTheme.shouldUseDarkColors ? '#111316' : '#E6E9ED', icon: path.join(__dirname, 'app', 'icons', 'icon-512.png') } };
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://butcher/')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
   win.webContents.on('did-start-loading', () => { ready = false; });
   // the page asks before closing while files are open (beforeunload); Electron needs the dialog here

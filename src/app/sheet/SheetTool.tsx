@@ -5,6 +5,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import { NotSheet, type Rect, charName, squareOf, viewNames } from '../../core/clipsheet';
 import { type Status, writeTo } from '../image/exporter';
 import { WARN_JA, makeNamer, safe } from '../image/model';
+import { openPreview, type Preview } from '../preview';
 import { saveBlob, saveFailText, saveFiles, shareMode } from '../save';
 import { loadZip } from '../lazy';
 import { tr } from '../i18n';
@@ -12,7 +13,7 @@ import { AddHint, Lbl, Seg, StatusText, ThemeRow } from '../ui';
 import { Aborted, encodeCrop, renderClip, squarePng, stopRender } from './run';
 
 export interface SheetState { open: boolean; busy: boolean; loading: boolean; n: number }
-export interface SheetToolApi { open(fs: File[]): void; export(): void; cancel(): void }
+export interface SheetToolApi { open(fs: File[]): void; export(): void; cancel(): void; preview(): void }
 export const SHEET_RE = /\.clip$/i;
 // files named like the template open here from any tool
 export const SHEET_NAME_RE = /^Meshy四面図.*\.clip$/i;
@@ -130,7 +131,13 @@ export function SheetTool({ ref, onPick, onState }: { ref: Ref<SheetToolApi>; on
     try { setStatus(await exportList(o, list, setStatus, () => { setOutDir(false); set('out', 'zip'); }, c.signal)); }
     finally { setBusy(false); ac.current = null; }
   }
-  useImperativeHandle(ref, () => ({ open, export: () => run(items.filter(x => x.st === 'ok')), cancel: () => ac.current?.abort() }));
+  // the files 一括書き出し would write, shown in the preview window
+  async function preview() {
+    const list = items.filter(x => x.st === 'ok'); if (!list.length) return;
+    const pv = openPreview();
+    pv.done(await exportList(o, list, st => pv.progress(st.map(p => p.t).join('')), () => {}, pv.signal, pv));
+  }
+  useImperativeHandle(ref, () => ({ open, export: () => run(items.filter(x => x.st === 'ok')), cancel: () => ac.current?.abort(), preview }));
 
   const vn = viewNames(o.swap), sq = it ? sqOf(it, o) : null;
   const count = ready.reduce((n, x) => n + x.views!.filter(v => v.box).length, 0);
@@ -218,13 +225,14 @@ export function SheetTool({ ref, onPick, onState }: { ref: Ref<SheetToolApi>; on
 }
 
 // Write each file's views (blank panels left out): one ZIP, files one by one (phones: the share sheet), or a folder.
-async function exportList(o: Settings, list: Item[], progress: (s: Status) => void, noDir: () => void, signal: AbortSignal): Promise<Status> {
+async function exportList(o: Settings, list: Item[], progress: (s: Status) => void, noDir: () => void, signal: AbortSignal, pv?: Preview): Promise<Status> {
+  if (pv) o = { ...o, out: 'each' };
   let dir: FileSystemDirectoryHandle | null = null;
   if (o.out === 'dir') {
     try { dir = await showDirectoryPicker({ id: 'butcher-out', mode: 'readwrite' }); }
     catch (e: any) { if (e.name === 'AbortError') return [{ t: tr('保存を取り消しました') }]; noDir(); return [{ t: tr('この環境ではフォルダに保存できません'), c: 'err' }]; }
   }
-  const vn = viewNames(o.swap), names = makeNamer(true), zip = o.out === 'zip' ? new (await loadZip())() : null, share = o.out === 'each' && shareMode(), files: { name: string; data: Blob }[] = [];
+  const vn = viewNames(o.swap), names = makeNamer(true), zip = o.out === 'zip' ? new (await loadZip())() : null, share = o.out === 'each' && !pv && shareMode(), files: { name: string; data: Blob }[] = [];
   const total = list.reduce((n, x) => n + x.views!.filter(v => v.box).length, 0);
   let written = 0;
   try {
@@ -238,7 +246,8 @@ async function exportList(o: Settings, list: Item[], progress: (s: Status) => vo
         await new Promise(r => setTimeout(r));
         if (signal.aborted) return [{ t: written && !zip ? tr('{n} ファイルを書き出して中止しました', { n: written }) : tr('中止しました') }];
         const name = `${base}_${vn[i]}.png`, blob = await squarePng(v.png, v.box, sq);
-        if (dir) await writeTo(dir, name, blob);
+        if (pv) pv.add(name, blob);
+        else if (dir) await writeTo(dir, name, blob);
         else if (zip) zip.file(name, blob);
         else if (share) files.push({ name, data: blob });
         else { const r = await saveBlob(name, blob); if (r !== 'ok') return [{ t: saveFailText(r) }]; }
