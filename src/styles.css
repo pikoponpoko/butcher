@@ -542,11 +542,9 @@ body.pv { min-height: 100svh; }
   .pv-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding: 8px; }
   .pv-big { padding: 8px; } .pv-big > * { max-height: calc(100svh - 60px); }
 }
-.bar .btn.pvb { width: 27px; padding: 0; justify-content: center; color: var(--muted); }
-.bar .btn.pvb:not(:disabled):hover { color: var(--fg); }
 @media (max-width: 640px) {
   /* preview sits beside export in the bottom bar */
-  #export, #gExport, #cExport, #sExport { right: 55px; }
-  .bar .btn.pvb { position: fixed; z-index: 31; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 35px; height: 35px; }
+  #export, #gExport, #cExport, #sExport { right: 112px; }
+  .bar .btn.pvb { position: fixed; z-index: 31; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 92px; height: 35px; justify-content: center; }
   .app.typing .bar .btn.pvb { visibility: hidden; }
 }

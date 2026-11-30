@@ -49,9 +49,11 @@ function setup(doc: Document) {
 export function openPreview(): Preview {
   current?.ac.abort();
   const ac = new AbortController(), urls: string[] = [], job = current = { ac, urls };
-  ac.signal.addEventListener('abort', () => { for (const u of urls) URL.revokeObjectURL(u); if (current === job) current = null; }, { once: true });
-
   const w = openWindow();
+  // blob: URLs are made by the window that shows them (a sandboxed page's URLs don't load in its popup)
+  const U = (w as (Window & typeof globalThis) | null)?.URL ?? URL;
+  ac.signal.addEventListener('abort', () => { for (const u of urls) try { U.revokeObjectURL(u); } catch {} if (current === job) current = null; }, { once: true });
+
   let doc: Document, body: HTMLElement;
   if (w) {
     // about:blank has no doctype (quirks mode): start a standards-mode document
@@ -95,12 +97,15 @@ export function openPreview(): Preview {
   ac.signal.addEventListener('abort', () => (w || window).removeEventListener('keydown', key), { once: true });
   function close() { ac.abort(); }
 
-  const mediaOf = (url: string, name: string, big: boolean) => {
-    if (VIDEO.test(name)) {
-      const v = el('video'); v.src = url; v.muted = v.loop = v.autoplay = v.playsInline = true; if (big) v.controls = true;
-      return v;
-    }
-    const i = el('img'); i.src = url; i.alt = name; i.draggable = false; return i;
+  // when the blob: URL still can't be loaded, the file is shown from a data: URL
+  const dataUrl = (blob: Blob) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.onerror = rej; r.readAsDataURL(blob); });
+  const mediaOf = (url: string, blob: Blob, name: string, big: boolean) => {
+    const m = VIDEO.test(name) ? el('video') : el('img');
+    if (m instanceof HTMLVideoElement) { m.muted = m.loop = m.autoplay = m.playsInline = true; if (big) m.controls = true; }
+    else { m.alt = ''; m.draggable = false; }
+    m.addEventListener('error', () => { dataUrl(blob).then(d => { if (!ac.signal.aborted) m.src = d; }, () => {}); }, { once: true });
+    m.src = url;
+    return m;
   };
   let n = 0, bytes = 0, working = true;
   const summary = () => { sum.textContent = n ? tr('{n} ファイル', { n }) + ' · ' + fmtSize(bytes) : ''; };
@@ -109,15 +114,15 @@ export function openPreview(): Preview {
     signal: ac.signal,
     add(name, blob) {
       if (ac.signal.aborted) return;
-      const url = URL.createObjectURL(blob); urls.push(url);
+      const url = U.createObjectURL(blob); urls.push(url);
       n++; bytes += blob.size;
       const card = el('figure', 'pv-card'), box = el('div', 'pv-img'), cap = el('figcaption'), nm = el('span', 'pv-nm', name), sub = el('span', 'pv-sub num', fmtSize(blob.size));
-      const m = mediaOf(url, name, false);
+      const m = mediaOf(url, blob, name, false);
       const dims = () => { const W = m instanceof HTMLVideoElement ? m.videoWidth : (m as HTMLImageElement).naturalWidth, H = m instanceof HTMLVideoElement ? m.videoHeight : (m as HTMLImageElement).naturalHeight; if (W) sub.textContent = `${W}×${H} · ${fmtSize(blob.size)}`; };
       m.addEventListener(m instanceof HTMLVideoElement ? 'loadedmetadata' : 'load', dims, { once: true });
       nm.title = name;
       box.append(m); cap.append(nm, sub); card.append(box, cap);
-      card.onclick = () => show(mediaOf(url, name, true));
+      card.onclick = () => show(mediaOf(url, blob, name, true));
       grid.append(card);
       if (!working) summary();
     },
