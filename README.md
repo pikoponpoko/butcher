@@ -1,6 +1,6 @@
 # butcher
 
-PSD・CLIP STUDIO（.clip）・画像のレイヤー／フォルダ／スライス書き出しと、動画からの GIF・アニメWebP・MP4 書き出しを行うブラウザアプリ（試作段階）。
+PSD・CLIP STUDIO（.clip）・画像のレイヤー／フォルダ／スライス書き出しと、動画からの GIF・アニメWebP・MP4 書き出しを行うブラウザアプリ（公開 URL: https://butcher.pikopon.net/ ）。
 
 ## 開発
 
