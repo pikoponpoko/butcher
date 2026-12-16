@@ -27,13 +27,13 @@ npm run build      # dist/ に書き出し
 
 ## Windows / Mac 版
 
-`desktop/` は `dist/` をそのまま読み込む Electron アプリ。インストーラー（NSIS）は同じ appId の旧版を自動でアンインストールしてから入れ替える。Mac は universal（Apple シリコン / Intel）の dmg で、Applications にドラッグすると旧版を置き換える。ヘッダーの「アップデートを確認」はデスクトップ版にだけ出る。
+`desktop/` は `dist/` をそのまま読み込む Electron アプリ。インストーラー（NSIS）は同じ appId の旧バージョンを自動でアンインストールしてから上書きインストールします。macOS 版は Universal（Apple Silicon / Intel）の dmg で、Applications フォルダにドラッグすると旧バージョンを置き換えます。ヘッダーの「アップデートを確認」はデスクトップ版にのみ表示されます。
 
 公開手順:
 
 1. `desktop/package.json` の `version` を上げて main にマージ
 2. Actions の「Desktop」を main で Run workflow（「GitHub Releases に公開」にチェック）
-3. `v<version>` のリリースに `Butcher-Setup-<version>.exe` と `Butcher-<version>.dmg` が載る
+3. `v<version>` のリリースに `Butcher-Setup-<version>.exe` と `Butcher-<version>.dmg` が公開されます
 
 ```sh
 npm run build
