@@ -4,7 +4,9 @@
 export const MB = 1048576;
 export function memBudget() {
   const dm = (navigator as Navigator & { deviceMemory?: number }).deviceMemory, phone = matchMedia('(pointer: coarse)').matches;
-  const ram = dm || (phone ? 4 : 8);
+  // iPads report nothing but have 8 GB or more
+  const ipad = phone && Math.min(screen.width, screen.height) >= 744;
+  const ram = dm || (phone && !ipad ? 4 : 8);
   return phone ? Math.min(1.5 * 1024 * MB, ram * 1024 * MB * 0.25) : Math.min(3 * 1024 * MB, ram * 1024 * MB * 0.4);
 }
 export const fmtMem = (b: number) => b >= 1024 * MB ? (b / 1024 / MB).toFixed(1) + ' GB' : Math.ceil(b / MB) + ' MB';
