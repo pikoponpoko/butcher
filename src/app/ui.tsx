@@ -38,7 +38,7 @@ export function Seg<T extends string>({ id, value, options, onChange, hiddenValu
   return (
     <div className="seg" id={id} hidden={hidden}>
       {options.map(([v, label]) => (
-        <button key={v} data-v={v} aria-pressed={v === value} disabled={disabled} hidden={hiddenValues?.includes(v)} title={tips?.[v]} onClick={() => onChange(v)}><Lbl>{label}</Lbl></button>
+        <button key={v} data-v={v} aria-pressed={v === value} disabled={disabled} hidden={hiddenValues?.includes(v)} title={tips?.[v]} aria-label={typeof label === 'string' ? undefined : tips?.[v]} onClick={() => onChange(v)}><Lbl>{label}</Lbl></button>
       ))}
     </div>
   );
