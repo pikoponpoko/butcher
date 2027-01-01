@@ -63,6 +63,17 @@ export function applyCov(p: Paint, cov: Uint8Array, box: Box, c: [number, number
 }
 export const clearCov = (cov: Uint8Array, W: number, box: Box) => { for (let y = box[1]; y <= box[3]; y++) cov.fill(0, y * W + box[0], y * W + box[2] + 1); };
 
+// The line with eraser strokes taken out of it (x, y, radius per point each). Returns `alpha` itself when there are none.
+export function cutLine(alpha: Uint8Array, W: number, H: number, cuts: ArrayLike<number>[]): Uint8Array {
+  if (!cuts.length) return alpha;
+  const out = alpha.slice(), cov = new Uint8Array(W * H);
+  for (const c of cuts) {
+    const b = strokeCov(cov, W, H, c); if (!b) continue;
+    for (let y = b[1]; y <= b[3]; y++) for (let i = y * W + b[0], e = y * W + b[2]; i <= e; i++) { const v = cov[i]; if (v) { out[i] = Math.round(out[i] * (255 - v) / 255); cov[i] = 0; } }
+  }
+  return out;
+}
+
 // the pixels each region spans: x0, y0, x1, y1 per region
 export function regionBoxes(region: Int32Array, W: number, H: number, count: number): Int32Array {
   const b = new Int32Array(count * 4);

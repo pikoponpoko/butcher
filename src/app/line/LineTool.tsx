@@ -3,7 +3,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref, type PointerEvent as RPointerEvent } from 'react';
 import { type LineArt, type LineSettings, type RGB, autoLevels, hexRGB, lineAlpha, luminance, regionsOf, strokeWidth } from '../../core/lineart';
 import { type Push, shapedLine } from '../../core/lineshape';
-import { type Box, type Paint, applyCov, clearCov, clearRegion, newPaint, regionBoxes, strokeCov, unite } from '../../core/linepaint';
+import { type Box, type Paint, applyCov, clearCov, clearRegion, cutLine, newPaint, regionBoxes, strokeCov, unite } from '../../core/linepaint';
 import LineWorker from '../../core/lineart.worker?worker&inline';
 import type { PsdDoc } from '../../core/psdcore';
 import { AddHint, DraftInput, Lbl, Seg, StatusText, ThemeRow } from '../ui';
@@ -27,7 +27,8 @@ type Tap = { x: number; y: number; c: string | null; fx?: Fx };
 type Sweep = { g: number[]; c: string | null; fx?: Fx };
 type Stroke = { b: number[]; c: string | null; base?: boolean; clip?: boolean };
 // `push`: a ならす stroke (path, brush radius `r`) that presses the line's outline smooth across the drag
-type Op = Tap | Sweep | Stroke | { j: number[] } | { rm: number[] } | { push: number[]; r: number };
+// `cut`: an eraser stroke through the line itself (x, y, radius per point)
+type Op = Tap | Sweep | Stroke | { j: number[] } | { rm: number[] } | { push: number[]; r: number } | { cut: number[] };
 const isTap = (o: Op): o is Tap => 'x' in o;
 // joins in effect after replaying the history
 function joinsOf(ops: Op[]) {
@@ -35,6 +36,7 @@ function joinsOf(ops: Op[]) {
   for (const o of ops) if ('j' in o) on.push(o.j); else if ('rm' in o) { const i = on.indexOf(o.rm); if (i >= 0) on.splice(i, 1); }
   return on;
 }
+const cutsOf = (ops: Op[]): number[][] => ops.flatMap(o => 'cut' in o ? [o.cut] : []);
 const pushesOf = (ops: Op[]): Push[] => ops.flatMap(o => 'push' in o ? [{ p: o.push, r: o.r }] : []);
 // The traced path as a join: evenly resampled and smoothed (hand shake), stretched so its ends sit on the
 // snapped line ends, and near each snapped end bent to leave along that line's direction.
@@ -221,6 +223,7 @@ export function LineTool({ active, ref, onPick, onState, onOpenImage }: {
   const [drag, setDrag] = useState<number[] | null>(null); // the fill sweep, join or ならす stroke being traced, image px
   const [brush, setBrush] = useState(16), [eraseB, setEraseB] = useState(24), [pushB, setPushB] = useState(48); // diameters, image px
   const [clip, setClip] = useState(false), [press, setPress] = useState(true), [eraseBase, setEraseBase] = useState(false);
+  const [eraseT, setEraseT] = useState<'color' | 'line'>('color'); // what the eraser takes: the paint, or the line itself
   const [fill, setFill] = useState<'solid' | 'grad' | 'tone'>('solid');
   const [pointC2, setPointC2] = useState('#ffffff'), [cov, setCov] = useState(20), [per, setPer] = useState(8);
   const [view, setView] = useState<'src' | 'res'>('res');
@@ -262,15 +265,15 @@ export function LineTool({ active, ref, onPick, onState, onOpenImage }: {
     const id = ++seq.current;
     const t = setTimeout(() => {
       setRunning(true);
-      const joins = joinsOf(ops.current), pushes = pushesOf(ops.current), shape = { smooth: +smooth, thick: +thick };
+      const joins = joinsOf(ops.current), pushes = pushesOf(ops.current), cuts = cutsOf(ops.current), shape = { smooth: +smooth, thick: +thick };
       const done = (r: LineArt) => { if (id !== seq.current) return; setLa(r); setRunning(false); };
       const w = getWorker();
       if (w) {
         const on = (e: MessageEvent) => { if (e.data?.id !== id) return; w.removeEventListener('message', on); done(e.data.la); };
-        w.addEventListener('message', on); w.postMessage({ id, s, shape, pushes, joins });
+        w.addEventListener('message', on); w.postMessage({ id, s, shape, pushes, joins, cuts });
       } else setTimeout(() => {
         const a0 = lineAlpha(src.L, src.W, src.H, s), sw = strokeWidth(a0, src.W, src.H), a = shapedLine(a0, src.W, src.H, sw, shape, pushes);
-        done(regionsOf(a, src.W, src.H, s.gap, a === a0 ? sw : strokeWidth(a, src.W, src.H), joins));
+        done(regionsOf(cutLine(a, src.W, src.H, cuts), src.W, src.H, s.gap, a === a0 ? sw : strokeWidth(a, src.W, src.H), joins));
       }, 0);
     }, 120);
     return () => clearTimeout(t);
@@ -401,7 +404,7 @@ export function LineTool({ active, ref, onPick, onState, onOpenImage }: {
       if (pan || q.pick || !la || view !== 'res') return;
       const p = imgAt(e.clientX, e.clientY);
       if (tool === 'erase' && (q.rm = joinAt(p.x, p.y))) return;
-      if (tool === 'brush' || tool === 'erase') { strokeStart(e); showCursor({ x: e.clientX, y: e.clientY }); }
+      if (tool === 'brush' || (tool === 'erase' && eraseT === 'color')) { strokeStart(e); showCursor({ x: e.clientX, y: e.clientY }); }
       else setDrag([p.x, p.y]);
     } else if (g.current) {
       setDrag(null); strokeEnd(false);
@@ -454,6 +457,7 @@ export function LineTool({ active, ref, onPick, onState, onOpenImage }: {
       if (cancel || q.max >= 2) { if (wasLive) repaint(); return; }
       if (tool === 'join') { if (q.moved) { addJoin(d); return; } }
       else if (tool === 'push') { if (q.moved && d.length >= 4) push({ push: d, r: pushB / 2 }); return; }
+      else if (tool === 'erase') { const c: number[] = []; for (let i = 0; i + 1 < d.length; i += 2) c.push(Math.round(d[i] * 10) / 10, Math.round(d[i + 1] * 10) / 10, eraseB / 2); push({ cut: c }); return; }
       // a drag fills every region it crosses; a tap fills one region
       else if (q.moved) { const o = sweepOf(d); if (o) { if (o.c) { if (o.fx?.k === 'grad') remember(o.fx.c2); remember(o.c); } push(o); } else if (wasLive) repaint(); return; }
     }
@@ -496,7 +500,7 @@ export function LineTool({ active, ref, onPick, onState, onOpenImage }: {
   };
   function imgAt(cx: number, cy: number) { const r = cv.current!.getBoundingClientRect(); return { x: (cx - r.left) / r.width * W, y: (cy - r.top) / r.height * H }; }
   // ops that change the line or its regions (the analysis runs again)
-  const isJoin = (o: Op) => 'j' in o || 'rm' in o || 'push' in o;
+  const isJoin = (o: Op) => 'j' in o || 'rm' in o || 'push' in o || 'cut' in o;
   const push = (o: Op) => { ops.current.push(o); redo.current = []; if (isJoin(o)) setJv(v => v + 1); else repaint(); };
   // a traced join: ends that land near a loose line end snap to it and follow its direction
   function addJoin(d: number[]) {
@@ -645,7 +649,7 @@ export function LineTool({ active, ref, onPick, onState, onOpenImage }: {
           {src && la && view === 'res' && (tool === 'join' || tool === 'erase' || drag) && <svg className="jn" style={box} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
             {tool === 'join' && Array.from({ length: la.ends.length / 4 }, (_, i) => <circle key={i} cx={la.ends[i * 4]} cy={la.ends[i * 4 + 1]} r={5 / K} />)}
             {joinsOf(ops.current).map((j, i) => <polyline key={i} className="dash" points={j.join(' ')} />)}
-            {drag && (tool === 'push' ? <polyline className="brush" points={drag.join(' ')} style={{ strokeWidth: pushB * K }} />
+            {drag && (tool === 'push' || tool === 'erase' ? <polyline className="brush" points={drag.length === 2 ? [...drag, ...drag].join(' ') : drag.join(' ')} style={{ strokeWidth: size * K }} />
               : tool === 'fill' && fk !== 'solid' ? <polyline points={[drag[0], drag[1], drag[drag.length - 2], drag[drag.length - 1]].join(' ')} />
               : <polyline points={drag.join(' ')} />)}
           </svg>}
@@ -703,8 +707,9 @@ export function LineTool({ active, ref, onPick, onState, onOpenImage }: {
               {pen && <label className="prop pair sw" htmlFor="lPress"><span><Lbl>{tr('筆圧')}</Lbl></span><input id="lPress" type="checkbox" checked={press} onChange={e => setPress(e.target.checked)} /></label>}
             </>}
             {tool === 'erase' && <>
-              <label className="prop pair sw" htmlFor="lEBase"><span><Lbl>{tr('ベースも消す')}</Lbl></span><input id="lEBase" type="checkbox" checked={eraseBase} onChange={e => setEraseBase(e.target.checked)} /></label>
-              {pen && <label className="prop pair sw" htmlFor="lPress"><span><Lbl>{tr('筆圧')}</Lbl></span><input id="lPress" type="checkbox" checked={press} onChange={e => setPress(e.target.checked)} /></label>}
+              <div className="prop mrow"><span><Lbl>{tr('対象')}</Lbl></span><Seg id="lEraseT" value={eraseT} options={[['color', tr('色')], ['line', tr('線')]]} onChange={setEraseT} /></div>
+              {eraseT === 'color' && <label className="prop pair sw" htmlFor="lEBase"><span><Lbl>{tr('ベースも消す')}</Lbl></span><input id="lEBase" type="checkbox" checked={eraseBase} onChange={e => setEraseBase(e.target.checked)} /></label>}
+              {pen && eraseT === 'color' && <label className="prop pair sw" htmlFor="lPress"><span><Lbl>{tr('筆圧')}</Lbl></span><input id="lPress" type="checkbox" checked={press} onChange={e => setPress(e.target.checked)} /></label>}
             </>}
             {recent.length > 0 && <div className="prop recent"><span><Lbl>{tr('最近')}</Lbl></span><span className="sws">
               {recent.map(c => <button key={c} className="swc" aria-label={c} title={c} aria-pressed={!none && c === pointC} style={{ background: c }} onClick={() => usePoint(c)} />)}
