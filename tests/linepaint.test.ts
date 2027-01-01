@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCov, clearRegion, newPaint, regionBoxes, strokeCov } from '../src/core/linepaint';
+import { applyCov, clearRegion, cutLine, newPaint, regionBoxes, strokeCov } from '../src/core/linepaint';
 
 describe('linepaint', () => {
   const W = 40, H = 30;
@@ -35,5 +35,11 @@ describe('linepaint', () => {
     expect([...boxes]).toEqual([0, 0, W - 1, H - 1]);
     expect(clearRegion(p, region, 0, boxes, true)).toBe(true);
     expect(p.cut![i]).toBe(0); expect(p.hole![i]).toBe(0); expect(p.rgba![(15 * W + 12) * 4 + 3]).toBe(0);
+  });
+  it('takes eraser strokes out of the line', () => {
+    const alpha = new Uint8Array(W * H).fill(255);
+    expect(cutLine(alpha, W, H, [])).toBe(alpha);
+    const out = cutLine(alpha, W, H, [[10, 15, 4, 30, 15, 4]]);
+    expect(out[15 * W + 20]).toBe(0); expect(out[11 * W + 20]).toBe(127); expect(out[5 * W + 20]).toBe(255); expect(alpha[15 * W + 20]).toBe(255);
   });
 });
