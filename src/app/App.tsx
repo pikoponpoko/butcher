@@ -19,7 +19,7 @@ const TOOL_ICON = {
   conv: ic('M2.5 5.5h10l-3-3M13.5 10.5h-10l3 3'),
   sheet: ic('M1.5 4h13v8h-13ZM4.75 4v8M8 4v8M11.25 4v8'),
 };
-import { CONV_ACCEPT, IMG_ACCEPT, LINE_ACCEPT, SHEET_ACCEPT, VIDEO_ACCEPT, pickFiles, takeShared } from './pick';
+import { CONV_ACCEPT, IMG_ACCEPT, LINE_ACCEPT, SHEET_ACCEPT, VIDEO_ACCEPT, acceptFor, pickFiles, takeShared } from './pick';
 
 type Tool = 'img' | 'gif' | 'line' | 'conv' | 'sheet';
 const TAB_X = <svg width="8" height="8" viewBox="0 0 8 8"><path d="M1 1l6 6M7 1 1 7" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg>;
@@ -179,9 +179,9 @@ export function App() {
           {/* application/mp4 is not video/*, so Android Chrome shows a camera + files chooser instead of the photo picker. */}
           <input ref={gFileRef} id="gFile" className="fi" type="file" accept="video/*,.mp4,.webm,.mov,.m4v,application/mp4" multiple tabIndex={-1} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; gif.current?.open(fs); }} />
           <input ref={lFileRef} id="lFile" className="fi" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif" tabIndex={-1} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) line.current?.open(f); }} />
-          <input ref={cFileRef} id="cFile" className="fi" type="file" accept={'image/*,application/pdf,' + CONV_EXTS.join(',')} multiple tabIndex={-1} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; conv.current?.open(fs); }} />
-          <input ref={sFileRef} id="sFile" className="fi" type="file" accept=".clip" multiple tabIndex={-1} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; sheet.current?.open(fs); }} />
-          <input ref={fileRef} id="file" className="fi" type="file" accept=".psd,.psb,.clip,.png,.jpg,.jpeg,.webp,.gif,.bmp,.pdf,application/pdf" multiple tabIndex={-1} onChange={async e => { const fs = [...(e.target.files || [])]; e.target.value = ''; await openImages(fs); }} />
+          <input ref={cFileRef} id="cFile" className="fi" type="file" accept={acceptFor('image/*,application/pdf,' + CONV_EXTS.join(','))} multiple tabIndex={-1} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; conv.current?.open(fs); }} />
+          <input ref={sFileRef} id="sFile" className="fi" type="file" accept={acceptFor(".clip")} multiple tabIndex={-1} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; sheet.current?.open(fs); }} />
+          <input ref={fileRef} id="file" className="fi" type="file" accept={acceptFor('.psd,.psb,.clip,.png,.jpg,.jpeg,.webp,.gif,.bmp,.pdf,application/pdf')} multiple tabIndex={-1} onChange={async e => { const fs = [...(e.target.files || [])]; e.target.value = ''; await openImages(fs); }} />
         </div>
       </header>
       <LayersPanel t={t} round={round} setRound={setRound} fold={fold} setFold={setFold} />

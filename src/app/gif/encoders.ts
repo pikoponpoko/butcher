@@ -1,6 +1,7 @@
 // GIF / animated WebP / MP4 encoders. Encoders: gifenc (GIF), canvas WebP frames muxed into an
 // animated WebP here, WebCodecs + mp4-muxer (MP4). Libraries load on first export.
 import { tr } from '../i18n';
+import { webpEncode, webpNative } from '../webp';
 
 export interface EncodeOpts { fps: number; loop: number; useAlpha: boolean; signal?: AbortSignal }
 // Frames held in memory, or read one at a time (n frames, get(i) returns frame i; it may be called again for the same i).
@@ -63,7 +64,6 @@ export async function encodeGif(frames: Frames, W: number, H: number, colors: nu
 }
 
 // ---------- animated WebP (frames encoded by the browser, muxed here)
-export const webpOK = (() => { try { const c = document.createElement('canvas'); c.width = c.height = 1; return c.toDataURL('image/webp').startsWith('data:image/webp'); } catch { return false; } })();
 function riffChunks(u8: Uint8Array) {
   const out: Record<string, Uint8Array> = {}; let p = 12;
   while (p + 8 <= u8.length) { const id = String.fromCharCode(...u8.subarray(p, p + 4)), n = u8[p + 4] | u8[p + 5] << 8 | u8[p + 6] << 16 | u8[p + 7] << 24; out[id] = u8.subarray(p, p + 8 + n + (n & 1)); p += 8 + n + (n & 1); }
@@ -82,7 +82,7 @@ export async function encodeWebp(frames: Frames, W: number, H: number, q: number
   for (let f = 0; f < n; f += step) {
     o.signal?.throwIfAborted();
     ctx.putImageData(new ImageData(await frameOf(frames, f) as Uint8ClampedArray<ArrayBuffer>, W, H), 0, 0);
-    const u8 = new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: q })).arrayBuffer()), ch = riffChunks(u8);
+    const u8 = new Uint8Array(await (webpNative ? await c.convertToBlob({ type: 'image/webp', quality: q }) : await webpEncode(c, q)).arrayBuffer()), ch = riffChunks(u8);
     const data = ch['VP8 '] ? [ch.ALPH, ch['VP8 ']].filter(Boolean) : [ch.VP8L];
     const hdr = new Uint8Array([0, 0, 0, 0, 0, 0, ...u24(W - 1), ...u24(H - 1), ...u24(durs[i]), 0b10]);
     const len = data.reduce((a, d) => a + d.length, hdr.length), pay = new Uint8Array(len); let off = 0;

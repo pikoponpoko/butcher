@@ -12,7 +12,7 @@ function swAssets(): Plugin {
     generateBundle(_, bundle) { files = Object.keys(bundle).filter(f => f.startsWith('assets/')).sort(); },
     closeBundle() {
       const p = resolve(outDir, 'sw.js'), src = readFileSync(p, 'utf8');
-      const lazy = (f: string) => /^assets\/(pdfjs\/|pdf[.-]|sql-wasm|libheif|jxl_dec|UTIF|clipsheet)/.test(f);
+      const lazy = (f: string) => /^assets\/(pdfjs\/|pdf[.-]|sql-wasm|libheif|jxl_dec|webp_enc|UTIF|clipsheet)/.test(f);
       const out = src.replace('const ASSETS = [];', `const ASSETS = ${JSON.stringify(files.filter(f => !lazy(f)))};`)
         .replace('const LAZY = [];', `const LAZY = ${JSON.stringify(files.filter(lazy))};`);
       if (out === src) throw new Error('sw.js: ASSETS placeholder not found');

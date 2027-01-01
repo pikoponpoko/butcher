@@ -10,7 +10,7 @@ import { fmtMem, memBudget } from '../memory';
 import { type Group, type Preset, PICKS_DEFAULT, SERVICES, VIDEO_PRESETS, X_GIF, picked, toggleId } from '../presets';
 import { tr } from '../i18n';
 import { loadZip } from '../lazy';
-import { encodeGif, encodeMp4, encodeWebp, gifLibNow, loadGif, webpOK, type EncodeOpts, type Frames } from './encoders';
+import { encodeGif, encodeMp4, encodeWebp, gifLibNow, loadGif, type EncodeOpts, type Frames } from './encoders';
 
 type Fmt = 'gif' | 'webp' | 'mp4';
 // output aspect: 'src' = the video's own, 'free' = width and height set separately
@@ -491,7 +491,6 @@ export function GifTool({ active, ref, onPick, onState }: { active: boolean; ref
     s.signLock = await lockSignColor(W, H);
     const target = s.target ? s.target * 1048576 : 0;
     if (s.fmt === 'mp4') { const b = await encodeMp4(W, H, effFps(), frameCount(), s.target, cb => captureFrames(W, H, (i, n, c) => cb(i, n, c)), say, reps(), signal); return { best: b, ok: !target || b.size <= target }; }
-    if (s.fmt === 'webp' && !webpOK) throw new Error(tr('このブラウザはWebP書き出しに対応していません'));
     const eo: EncodeOpts = { fps: effFps(), loop: s.loop, useAlpha: alpha(), signal };
     if (!target) {
       const src = frameSource(W, H, say), b = s.fmt === 'gif' ? await encodeGif(src, W, H, s.colors, 1, eo) : await encodeWebp(src, W, H, s.q / 100, 1, eo, () => {});
