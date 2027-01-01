@@ -5,6 +5,11 @@ import { CONV_EXTS } from './conv/decode';
 type Accept = Record<string, string[]>;
 type OpenPicker = (o: { id?: string; multiple?: boolean; types?: { accept: Accept }[]; excludeAcceptAllOption?: boolean }) => Promise<FileSystemFileHandle[]>;
 
+// iPhone / iPad (iPadOS Safari says it is a Mac). Its file picker greys out files whose extension has no registered
+// type (.clip, .psb, .qoi …) when accept lists them, so the inputs that take those leave accept out there.
+export const IOS = /iP(ad|hone|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const acceptFor = (a: string) => IOS ? undefined : a;
+
 export const canRemember = () => typeof (window as any).showOpenFilePicker === 'function' && window.self === window.top;
 
 export async function pickFiles(id: string, accept: Accept, multiple: boolean, input: HTMLInputElement | null, onFiles: (fs: File[]) => void) {

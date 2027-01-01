@@ -272,8 +272,19 @@ export function Stage({ t, round, onPick, active }: { t: ImageTool; round: boole
     let wt = 0 as unknown as ReturnType<typeof setTimeout>;
     // two-finger moves never scroll the page; one finger pans the image while zoomed
     const tmove = (e: TouchEvent) => { if (e.touches.length >= 2 || pan.current) e.preventDefault(); };
+    // Safari (iPad / Mac trackpad) sends a pinch as gesture events with a scale instead of Ctrl+wheel.
+    // A pinch on the iPad screen sends them too, next to the touches that already zoom — those are left alone.
+    type GE = Event & { scale: number; clientX: number; clientY: number };
+    let g0: { v0: View; m: { x: number; y: number } } | null = null;
+    const gs = (e: Event) => { e.preventDefault(); const g = e as GE; g0 = fit && !at.size && !pinch.current ? { v0: viewNow(), m: local(g.clientX, g.clientY) } : null; };
+    const gc = (e: Event) => { e.preventDefault(); if (g0 && !at.size) zoomAt(g0.v0, g0.v0.K * (e as GE).scale, g0.m, g0.m); };
+    const ge = (e: Event) => { e.preventDefault(); if (g0) { g0 = null; settle(); } };
     s.addEventListener('wheel', wheel, { passive: false }); s.addEventListener('touchmove', tmove, { passive: false });
-    return () => { s.removeEventListener('wheel', wheel); s.removeEventListener('touchmove', tmove); clearTimeout(wt); };
+    s.addEventListener('gesturestart', gs); s.addEventListener('gesturechange', gc); s.addEventListener('gestureend', ge);
+    return () => {
+      s.removeEventListener('wheel', wheel); s.removeEventListener('touchmove', tmove); clearTimeout(wt);
+      s.removeEventListener('gesturestart', gs); s.removeEventListener('gesturechange', gc); s.removeEventListener('gestureend', ge);
+    };
   });
 
   // signature preview: an overlay over the fitted bounds, drawn into each box that will be exported

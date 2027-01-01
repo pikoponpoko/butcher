@@ -1,4 +1,5 @@
 // Image export: encode composites (trim / slice crop / resize) and write them to a ZIP, single files or a folder.
+import { canvasBlob } from '../webp';
 import type { Preview } from '../preview';
 import * as PsdCore from '../../core/psdcore';
 import { saveBlob, saveFailText, saveFiles, shareMode } from '../save';
@@ -116,7 +117,7 @@ async function encode(o: Settings, rgba: Uint8ClampedArray, W: number, H: number
   ctx.drawImage(c, x, y, w, h, dx, dy, dw, dh);
   drawSign(ctx, 0, 0, out.width, out.height, sign);
   const q = Math.min(100, Math.max(1, +o.quality || 90)) / 100;
-  const blob = await new Promise<Blob | null>(res => out.toBlob(res, 'image/' + fmt, q));
+  const blob = await canvasBlob(out, 'image/' + fmt, q);
   // free the canvas memory now instead of at the next GC (matters on phones with large images)
   out.width = out.height = c.width = c.height = 0;
   return blob && [{ tail: tagOf(ps ?? null) + '.' + extOf(o, ps), blob }];

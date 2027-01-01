@@ -87,7 +87,6 @@ const EN: Record<string, string> = {
   '{n} フレーム': '{n} frames', '{s}秒': '{s}s', '{n} フレームを超えています': 'Over {n} frames', 'GIFは50fpsまで': 'GIF max 50 fps',
   '{s} を書き出し': '{s} exported', '{n} 件は目標 {t} MB を超えています': '{n} over the {t} MB target', '目標 {t} MB に届きません（最小 {s}）': 'Can’t reach {t} MB (smallest {s})',
   'フレーム取得 {i}/{n}': 'Reading frames {i}/{n}', '{f}作成 {n}回目': '{f} encoding, try {n}', 'WebP作成 {i}/{n}': 'WebP encoding {i}/{n}', 'MP4作成 {i}/{n}': 'MP4 encoding {i}/{n}',
-  'このブラウザはWebP書き出しに対応していません': 'This browser can’t export WebP', 'このブラウザはMP4書き出しに対応していません': 'This browser can’t export MP4',
   'この解像度のMP4はこのブラウザで書き出せません': 'This browser can’t export MP4 at this size', 'この動画は読み込めません': 'Can’t open this video',
   // convert
   '変換': 'Convert', 'ファイル': 'Files', '長辺': 'Long', '倍率': 'Scale', '拡大しない': 'No upscaling', '回転': 'Rotate', '右に90°': '90° clockwise', '左に90°': '90° counterclockwise',

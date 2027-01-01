@@ -1,4 +1,5 @@
 // 変換 tool: batch format / size / rotation / flip conversion of plain images. Everything runs on the device.
+import { canvasBlob } from '../webp';
 import { type Sign, drawSign } from '../sign';
 import { decode } from './decode';
 
@@ -73,7 +74,7 @@ export async function convertFile(o: ConvSettings, file: Blob, name: string, sig
   bmp.close();
   drawSign(ctx, 0, 0, w, h, sign);
   const q = int(o.quality, 1, 100, 90) / 100;
-  const blob = await new Promise<Blob | null>(res => c.toBlob(res, 'image/' + fmt, q));
+  const blob = await canvasBlob(c, 'image/' + fmt, q);
   c.width = c.height = 0;
   if (!blob) throw new Error('encode');
   if (blob.type !== 'image/' + fmt) throw new NoEncoder(fmt);
